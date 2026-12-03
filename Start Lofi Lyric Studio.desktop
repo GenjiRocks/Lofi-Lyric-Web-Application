@@ -2,8 +2,8 @@
 Version=1.0
 Type=Application
 Name=Start Lofi Lyric Studio
-Comment=Launch Lofi Live-Code Lyric Studio in your browser
+Comment=Install dependencies if needed and launch Lofi Live-Code Lyric Studio
 Exec="/home/ashwin/Desktop/Projects/Insta/Lyric editor/start-app.sh"
 Icon=audio-x-generic
-Terminal=false
+Terminal=true
 Categories=AudioVideo;Audio;

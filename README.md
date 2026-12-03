@@ -37,17 +37,19 @@ python3 -m venv .venv
 
 ## How to Start the Application
 
-### Option 1: Double-Click Launcher (Ubuntu / Linux)
-1. Double-click **`Start Lofi Lyric Studio.desktop`** in the project folder.
-2. If prompted the first time, right-click it → **Allow Launching**, then double-click again.
-3. It will start the backend server and open `http://localhost:8765` in your browser automatically.
+Both launchers automatically check and install required dependencies (`ffmpeg`, `.venv`, and `faster-whisper`) visibly in a terminal window before starting the server and opening your browser.
 
-### Option 2: Shell Script
-```bash
-./start-app.sh
-```
+### Windows
+Double-click **`start-app.bat`** (or run `start-app.bat` from Command Prompt).
 
-### Option 3: Run the Server Directly
+### Ubuntu / Linux
+- **Double-Click Launcher:** Double-click **`Start Lofi Lyric Studio.desktop`** *(if prompted the first time, right-click → **Allow Launching**)*.
+- **Or from Terminal:**
+  ```bash
+  ./start-app.sh
+  ```
+
+### Manual Start
 ```bash
 .venv/bin/python server.py
 ```
