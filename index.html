@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lofi Live-Code Lyric Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-anim-mode="auto">
+  <!-- Hidden Audio Source (populated dynamically on song upload) -->
+  <audio id="bgAudio" preload="auto" crossorigin="anonymous"></audio>
+
+  <!-- Procedural Lofi Background -->
+  <div class="stage-bg" aria-hidden="true">
+    <canvas id="lofiCanvas" class="lofi-canvas"></canvas>
+    <div class="film-grain"></div>
+    <div class="vignette"></div>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="top-bar" id="topBar">
+    <div class="track-badge">
+      <span class="pulse-dot" id="pulseDot"></span>
+      <div class="track-meta">
+        <span class="track-title" id="trackTitle">No Track Loaded</span>
+        <span class="track-subtitle">Live-Code Lofi Lyric Studio</span>
+      </div>
+    </div>
+
+    <div class="top-controls">
+      <input
+        id="songUploadInput"
+        type="file"
+        accept="audio/*,video/*"
+        class="hidden"
+        aria-label="Upload song file"
+      />
+      <button id="uploadBtn" class="upload-btn" type="button" title="Upload any song to auto-extract lyrics">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </svg>
+        <span>Upload Song</span>
+      </button>
+
+      <label class="control-pill" title="Lyric Animation Style">
+        <span class="pill-label">Style</span>
+        <select id="animModeSelect" aria-label="Lyric animation style">
+          <option value="auto" selected>Song Synced</option>
+          <option value="typewriter">Typewriter</option>
+          <option value="drip">Ink Drip</option>
+          <option value="scatter">Particle Drift</option>
+        </select>
+      </label>
+
+      <button
+        id="cinemaBtn"
+        class="icon-btn"
+        type="button"
+        title="Toggle Cinema Mode (H)"
+        aria-label="Toggle Cinema Mode"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+          <circle cx="12" cy="12" r="2.5" />
+        </svg>
+      </button>
+
+      <button
+        id="fullscreenBtn"
+        class="icon-btn"
+        type="button"
+        title="Toggle Fullscreen (F)"
+        aria-label="Toggle Fullscreen"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Split-Screen Main Workspace -->
+  <main class="split-stage">
+    <!-- Left Pane: Live Code Being Rendered -->
+    <section class="code-pane" aria-label="Live rendered code">
+      <div class="code-window">
+        <div class="code-header">
+          <div class="window-dots" aria-hidden="true">
+            <span class="dot dot-red"></span>
+            <span class="dot dot-amber"></span>
+            <span class="dot dot-green"></span>
+          </div>
+          <span class="code-filename">lyric-renderer.js</span>
+          <span class="live-badge" id="liveBadge">IDLE</span>
+        </div>
+
+        <div class="code-body" id="codeBody">
+          <pre class="code-content" id="codeContent"><code></code></pre>
+        </div>
+
+        <div class="code-footer">
+          <span class="telemetry-item">FPS <strong id="fpsVal">60</strong></span>
+          <span class="telemetry-item">BASS <strong id="bassVal">0.00</strong></span>
+          <span class="telemetry-item">CUE <strong id="cueVal">—</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Pane: Unique Lofi Lyric Stage -->
+    <section class="lyric-stage" id="lyricStage" aria-label="Animated lyrics">
+      <!-- Orbital Audio-Reactive Halo -->
+      <div class="orbital-halo" aria-hidden="true">
+        <div class="halo-ring halo-outer"></div>
+        <div class="halo-ring halo-inner"></div>
+        <div class="vinyl-disc" id="vinylDisc">
+          <div class="vinyl-label"></div>
+        </div>
+      </div>
+
+      <p class="lyric-whisper prev-line" id="prevLine" aria-hidden="true"></p>
+
+      <div class="lyric-hero-wrap">
+        <h1 class="lyric-hero" id="lyricHero" aria-live="polite"></h1>
+        <div class="lyric-reflection" id="lyricReflection" aria-hidden="true"></div>
+        <canvas id="particleTextCanvas" class="particle-text-canvas" aria-hidden="true"></canvas>
+      </div>
+
+      <p class="lyric-whisper next-line" id="nextLine" aria-hidden="true"></p>
+    </section>
+  </main>
+
+  <!-- Initial Upload / Start Overlay -->
+  <div id="startOverlay" class="start-overlay" role="button" tabindex="0">
+    <span class="start-ring">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+      </svg>
+    </span>
+    <span class="start-title">LOFI LYRIC STUDIO</span>
+    <span class="start-hint">Drop any song here or click to upload (.mp3, .wav, .mp4, .m4a)</span>
+    <button id="overlayUploadBtn" class="overlay-upload-btn" type="button">
+      Choose Audio / Video File
+    </button>
+  </div>
+
+  <!-- Live Transcription / Rendering Overlay -->
+  <div id="renderOverlay" class="render-overlay hidden" role="status" aria-live="polite">
+    <div class="render-card">
+      <div class="render-spinner"></div>
+      <h2 class="render-title" id="renderTitle">Extracting Lyrics...</h2>
+      <p class="render-status" id="renderStatus">Decoding audio &amp; aligning timestamps with Whisper AI</p>
+      <span class="render-timer" id="renderTimer">0s elapsed</span>
+    </div>
+  </div>
+
+  <!-- Bottom Player Dock -->
+  <footer class="player-dock" id="playerDock">
+    <canvas id="visualizerCanvas" class="visualizer-canvas" aria-hidden="true"></canvas>
+
+    <div class="progress-row">
+      <span class="time-label" id="currentTime">0:00</span>
+      <div class="progress-wrap" id="progressWrap">
+        <div class="cue-markers" id="cueMarkers" aria-hidden="true"></div>
+        <input
+          id="seekSlider"
+          class="seek-slider"
+          type="range"
+          min="0"
+          max="0"
+          step="0.05"
+          value="0"
+          aria-label="Seek song position"
+        />
+      </div>
+      <span class="time-label" id="durationTime">0:00</span>
+    </div>
+
+    <div class="controls-row">
+      <div class="controls-left">
+        <button id="loopBtn" class="icon-btn active" type="button" title="Loop Track (L)" aria-label="Toggle loop">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M17 2l4 4-4 4" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <path d="M7 22l-4-4 4-4" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="controls-center">
+        <button id="rewindBtn" class="icon-btn" type="button" title="Back 5s (Left Arrow)" aria-label="Rewind 5 seconds">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" />
+          </svg>
+        </button>
+
+        <button id="playPauseBtn" class="play-btn" type="button" title="Play / Pause (Space)" aria-label="Play">
+          <svg id="playIcon" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14Z" />
+          </svg>
+          <svg id="pauseIcon" class="hidden" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <rect x="6" y="5" width="4" height="14" rx="1" />
+            <rect x="14" y="5" width="4" height="14" rx="1" />
+          </svg>
+        </button>
+
+        <button id="forwardBtn" class="icon-btn" type="button" title="Forward 5s (Right Arrow)" aria-label="Forward 5 seconds">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M13 17l5-5-5-5M6 17l5-5-5-5" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="controls-right">
+        <button id="muteBtn" class="icon-btn" type="button" title="Mute (M)" aria-label="Toggle mute">
+          <svg id="volIcon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M11 5L6 9H2v6h4l5 4V5Z" />
+            <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
+          </svg>
+          <svg id="muteIcon" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M11 5L6 9H2v6h4l5 4V5Z" />
+            <path d="M22 9l-6 6M16 9l6 6" />
+          </svg>
+        </button>
+        <input
+          id="volumeSlider"
+          class="volume-slider"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          value="0.85"
+          aria-label="Volume"
+        />
+      </div>
+    </div>
+  </footer>
+
+  <!-- Cinema mode restore hint -->
+  <button id="restoreHudBtn" class="restore-hud-btn hidden" type="button">
+    Show Controls (H)
+  </button>
+
+  <script src="app.js"></script>
+</body>
+</html>
