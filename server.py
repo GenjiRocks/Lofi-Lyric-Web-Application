@@ -188,10 +188,18 @@ class LofiHandler(SimpleHTTPRequestHandler):
                 self.wfile.write(chunk)
                 remaining -= len(chunk)
 
+    def send_ndjson_event(self, payload: dict) -> None:
+        line = (json.dumps(payload) + "\n").encode("utf-8")
+        self.wfile.write(line)
+        self.wfile.flush()
+
     def do_POST(self) -> None:
-        if self.path != "/api/transcribe":
+        base_path, _, query = self.path.partition("?")
+        if base_path != "/api/transcribe":
             self.send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
             return
+
+        stream_mode = "stream=1" in query
 
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
@@ -239,6 +247,60 @@ class LofiHandler(SimpleHTTPRequestHandler):
                     {"error": "Could not decode audio from this file."},
                     HTTPStatus.UNPROCESSABLE_ENTITY,
                 )
+                return
+
+            if stream_mode:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+
+                try:
+                    self.send_ndjson_event({
+                        "type": "code",
+                        "line": f"const meta = ffprobe('{safe_name}'); // duration: {duration:.2f}s",
+                    })
+                    self.send_ndjson_event({
+                        "type": "code",
+                        "line": "const wav = ffmpeg.decodeToMono16kHz(inputFile);",
+                    })
+                    audio_array = load_wav_float32(wav_path)
+                    self.send_ndjson_event({
+                        "type": "code",
+                        "line": f"const model = WhisperModel('{MODEL_SIZE}', compute='int8');",
+                    })
+                    model = get_model()
+                    self.send_ndjson_event({
+                        "type": "code",
+                        "line": "for (const seg of model.transcribe(wav, { word_timestamps: true })) {",
+                    })
+                    segments_gen, info = model.transcribe(
+                        audio_array,
+                        word_timestamps=True,
+                        vad_filter=False,
+                        condition_on_previous_text=False,
+                    )
+                    collected_segments = []
+                    for seg in segments_gen:
+                        collected_segments.append(seg)
+                        txt = (seg.text or "").strip()
+                        if txt:
+                            self.send_ndjson_event({
+                                "type": "code",
+                                "line": f"  emitCue({seg.start:.2f}, {seg.end:.2f}, {json.dumps(txt.upper())});",
+                            })
+                    self.send_ndjson_event({"type": "code", "line": "}"})
+
+                    cues = build_lyric_cues(collected_segments)
+                    self.send_ndjson_event({
+                        "type": "done",
+                        "title": title,
+                        "duration": round(duration or getattr(info, "duration", 0.0), 2),
+                        "language": getattr(info, "language", "en"),
+                        "cues": cues,
+                    })
+                except Exception as exc:
+                    self.send_ndjson_event({"type": "error", "error": f"Transcription failed: {exc}"})
                 return
 
             try:

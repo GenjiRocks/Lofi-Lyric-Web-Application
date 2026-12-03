@@ -154,10 +154,17 @@
   <!-- Live Transcription / Rendering Overlay -->
   <div id="renderOverlay" class="render-overlay hidden" role="status" aria-live="polite">
     <div class="render-card">
-      <div class="render-spinner"></div>
-      <h2 class="render-title" id="renderTitle">Extracting Lyrics...</h2>
-      <p class="render-status" id="renderStatus">Decoding audio &amp; aligning timestamps with Whisper AI</p>
-      <span class="render-timer" id="renderTimer">0s elapsed</span>
+      <div class="render-header">
+        <div class="render-spinner"></div>
+        <div class="render-meta">
+          <h2 class="render-title" id="renderTitle">Extracting Lyrics...</h2>
+          <p class="render-status" id="renderStatus">Decoding audio &amp; aligning timestamps with Whisper AI</p>
+        </div>
+        <span class="render-timer" id="renderTimer">0s</span>
+      </div>
+      <div class="render-code-box" id="renderCodeBox">
+        <pre class="code-content" id="renderCodeLog"><code></code></pre>
+      </div>
     </div>
   </div>
 

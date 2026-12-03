@@ -54,6 +54,8 @@ const renderOverlay = document.getElementById('renderOverlay');
 const renderTitle = document.getElementById('renderTitle');
 const renderStatus = document.getElementById('renderStatus');
 const renderTimer = document.getElementById('renderTimer');
+const renderCodeBox = document.getElementById('renderCodeBox');
+const renderCodeLog = document.getElementById('renderCodeLog').querySelector('code');
 
 // App State
 let audioCtx = null;
@@ -223,7 +225,7 @@ function highlightLine(raw) {
     '<span class="tok-kw">$1</span>'
   );
   html = html.replace(
-    /\b(renderLyric|mirrorWater|pulseHalo|scatterParticles|drawSkyline|syncAudio|scrubVinyl)\b/g,
+    /\b(renderLyric|mirrorWater|pulseHalo|scatterParticles|drawSkyline|syncAudio|scrubVinyl|ffprobe|decodeToMono16kHz|WhisperModel|transcribe|emitCue|uploadAudio)\b/g,
     '<span class="tok-fn">$1</span>'
   );
   html = html.replace(
@@ -905,17 +907,33 @@ async function handleSongUpload(file) {
 
   const startedAt = performance.now();
   renderTitle.textContent = `Extracting "${file.name}"`;
-  renderStatus.textContent = 'Decoding audio & aligning lyric timestamps with Whisper AI...';
-  renderTimer.textContent = '0s elapsed';
+  renderStatus.textContent = 'Streaming live extraction pipeline...';
+  renderTimer.textContent = '0s';
+  renderCodeLog.innerHTML = '';
   renderOverlay.classList.remove('hidden');
+
+  let logLineCount = 0;
+  function appendCodeLog(rawLine, isActive = false) {
+    logLineCount++;
+    const prevActive = renderCodeLog.querySelector('.code-line.is-active');
+    if (prevActive) prevActive.classList.remove('is-active');
+    const div = document.createElement('div');
+    div.className = isActive ? 'code-line is-active' : 'code-line';
+    div.innerHTML = `<span class="line-num">${logLineCount}</span><span class="line-text">${highlightLine(rawLine) || '&nbsp;'}</span>`;
+    renderCodeLog.appendChild(div);
+    renderCodeBox.scrollTop = renderCodeBox.scrollHeight;
+  }
+
+  appendCodeLog(`// Uploading ${(file.size / (1024 * 1024)).toFixed(2)} MB`, false);
+  appendCodeLog(`const stream = await uploadAudio('${file.name}');`, true);
 
   const timerId = setInterval(() => {
     const secs = Math.floor((performance.now() - startedAt) / 1000);
-    renderTimer.textContent = `${secs}s elapsed`;
+    renderTimer.textContent = `${secs}s`;
   }, 500);
 
   try {
-    const primaryUrl = '/api/transcribe';
+    const primaryUrl = '/api/transcribe?stream=1';
     let res = await fetch(primaryUrl, {
       method: 'POST',
       headers: {
@@ -924,9 +942,8 @@ async function handleSongUpload(file) {
       body: file,
     });
 
-    // If served from another static server (e.g. Live Server :5500 -> 405), retry on :8765
     if ((res.status === 404 || res.status === 405 || res.status === 501) && window.location.port !== '8765') {
-      res = await fetch('http://localhost:8765/api/transcribe', {
+      res = await fetch('http://localhost:8765/api/transcribe?stream=1', {
         method: 'POST',
         headers: {
           'X-Filename': encodeURIComponent(file.name),
@@ -935,18 +952,52 @@ async function handleSongUpload(file) {
       });
     }
 
-    const rawText = await res.text();
-    let data;
-    try {
-      data = JSON.parse(rawText);
-    } catch {
-      throw new Error(
-        `Backend server (/api/transcribe) returned HTTP ${res.status}. Run ".venv/bin/python server.py" to enable lyric extraction.`
-      );
-    }
     if (!res.ok) {
-      throw new Error(data.error || `Transcription failed (HTTP ${res.status})`);
+      const errText = await res.text();
+      let errMsg = `Backend server returned HTTP ${res.status}. Run ".venv/bin/python server.py".`;
+      try {
+        const parsed = JSON.parse(errText);
+        if (parsed.error) errMsg = parsed.error;
+      } catch {}
+      throw new Error(errMsg);
     }
+
+    let data = null;
+    const reader = res.body?.getReader();
+    if (reader) {
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const raw of lines) {
+          if (!raw.trim()) continue;
+          const evt = JSON.parse(raw);
+          if (evt.type === 'code') {
+            appendCodeLog(evt.line, true);
+          } else if (evt.type === 'error') {
+            throw new Error(evt.error || 'Transcription failed');
+          } else if (evt.type === 'done') {
+            data = evt;
+          }
+        }
+      }
+      if (buffer.trim()) {
+        const evt = JSON.parse(buffer);
+        if (evt.type === 'done') data = evt;
+      }
+    } else {
+      data = await res.json();
+    }
+
+    if (!data) {
+      throw new Error('No transcription result received.');
+    }
+
+    appendCodeLog(`// Ready: ${data.cues?.length || 0} lyric cues extracted (${data.language || 'auto'})`, true);
 
     const cues = Array.isArray(data.cues) && data.cues.length
       ? data.cues
